@@ -1,0 +1,72 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { AdminPage } from '../AdminPage'
+import { SettingsManager } from '../SchoolContentManager'
+import { defaultSchoolSettings } from '../../lib/api'
+
+function response(body: unknown, status = 200) {
+  return { ok: status < 400, status, json: async () => body } as Response
+}
+
+afterEach(() => {
+  cleanup()
+  sessionStorage.clear()
+  vi.unstubAllGlobals()
+})
+
+describe('admin workflows', () => {
+  it('logs in and logs out without retaining the session token', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const path = new URL(String(input)).pathname
+      if (path.endsWith('/auth/login')) return response({ token: 'temporary-test-token' })
+      if (path.endsWith('/public/settings')) return response({ settings: defaultSchoolSettings })
+      if (path.endsWith('/enquiries')) return response({ enquiries: [] })
+      if (path.endsWith('/teachers')) return response({ teachers: [] })
+      if (path.endsWith('/classes')) return response({ classes: [] })
+      if (path.endsWith('/media')) return response({ images: [] })
+      if (path.endsWith('/announcements')) return response({ announcements: [] })
+      if (path.endsWith('/testimonials')) return response({ testimonials: [] })
+      if (path.endsWith('/facilities')) return response({ facilities: [] })
+      return response({ message: 'Unexpected request.' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    render(<MemoryRouter><AdminPage /></MemoryRouter>)
+
+    await user.type(screen.getByLabelText('Email'), 'admin@example.test')
+    await user.type(screen.getByLabelText('Password'), 'not-a-real-password')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { name: 'School dashboard' })).toBeTruthy()
+    expect(sessionStorage.getItem('school_admin_token')).toBe('temporary-test-token')
+
+    await user.click(screen.getByRole('button', { name: /sign out/i }))
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeTruthy()
+    expect(sessionStorage.getItem('school_admin_token')).toBeNull()
+  })
+
+  it('saves editable homepage heading and introduction through the settings API', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({
+      settings: { ...defaultSchoolSettings, heroHeading: 'A new school welcome', heroSubheading: 'A message supplied by the school.' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const onSaved = vi.fn()
+    const user = userEvent.setup()
+    render(<SettingsManager settings={defaultSchoolSettings} token="temporary-token" onSaved={onSaved} onError={vi.fn()} />)
+
+    await user.type(screen.getByLabelText('Homepage heading'), 'A new school welcome')
+    await user.type(screen.getByLabelText('Homepage introduction'), 'A message supplied by the school.')
+    await user.click(screen.getByRole('button', { name: /save school information/i }))
+
+    expect(await screen.findByLabelText('Homepage heading')).toBeTruthy()
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({
+      heroHeading: 'A new school welcome',
+      heroSubheading: 'A message supplied by the school.',
+    }))
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/settings')
+    expect(request.method).toBe('PUT')
+    expect(new Headers(request.headers).get('Authorization')).toBe('Bearer temporary-token')
+  })
+})
