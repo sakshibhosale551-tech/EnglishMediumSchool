@@ -14,6 +14,24 @@ function objectSchema(fields) {
           if (rules.required) issues.push({ path: [name], message: 'This field is required.' })
           continue
         }
+        if (rules.type === 'number') {
+          if (typeof value !== 'number' || !Number.isFinite(value) || (rules.integer && !Number.isInteger(value))) {
+            issues.push({ path: [name], message: rules.integer ? 'Enter a whole number.' : 'Enter a valid number.' })
+            continue
+          }
+          if (rules.min !== undefined && value < rules.min) issues.push({ path: [name], message: `Must be at least ${rules.min}.` })
+          if (rules.max !== undefined && value > rules.max) issues.push({ path: [name], message: `Must be no more than ${rules.max}.` })
+          data[name] = value
+          continue
+        }
+        if (rules.type === 'boolean') {
+          if (typeof value !== 'boolean') {
+            issues.push({ path: [name], message: 'Expected true or false.' })
+            continue
+          }
+          data[name] = value
+          continue
+        }
         if (typeof value !== 'string') {
           issues.push({ path: [name], message: 'Expected text.' })
           continue
@@ -58,8 +76,11 @@ export const enquirySchema = objectSchema({
 export const teacherSchema = objectSchema({
   name: { required: true, trim: true, min: 1, max: 100 },
   role: { required: true, trim: true, min: 1, max: 100 },
+  qualification: { max: 200, defaultValue: '' },
+  experienceYears: { type: 'number', integer: true, min: 0, max: 60, defaultValue: 0 },
   bio: { max: 800, defaultValue: '' },
-  photoUrl: { url: true, max: 500, defaultValue: '' },
+  photoUrl: { url: true, max: 500 },
+  published: { type: 'boolean', defaultValue: true },
 })
 
 export const schoolClassSchema = objectSchema({

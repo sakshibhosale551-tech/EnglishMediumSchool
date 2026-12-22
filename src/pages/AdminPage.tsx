@@ -1,46 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import '../admin.css'
+import '../teacher-admin.css'
 import { ArrowLeft, LogOut, Plus, Trash2, Upload } from '../components/icons'
-import { handleImageError } from '../lib/image'
+import { handleImageError, validateImageFile } from '../lib/image'
 import { ApiError, apiRequest, defaultSchoolSettings, type SchoolSettings } from '../lib/api'
-import { AnnouncementManager, FacilityManager, SettingsManager, TestimonialManager, type Announcement, type Facility, type Testimonial } from './SchoolContentManager'
+import { AnnouncementManager, FacilityManager, SettingsManager, TeacherManager, TestimonialManager, type Announcement, type Facility, type Teacher, type Testimonial } from './SchoolContentManager'
 
-type Teacher = { _id: string; name: string; role: string; bio?: string; photoUrl?: string; photoPublicId?: string }
 type Enquiry = { _id: string; studentName: string; parentName: string; phone: string; email: string; classApplyingFor: string; message?: string; status: 'new' | 'contacted' | 'closed'; createdAt: string }
 type ClassItem = { _id: string; name: string; ageRange: string; description: string }
 type SchoolImage = { _id: string; category: 'hero' | 'gallery' | 'facility'; title: string; altText: string; url: string; publicId: string; bytes: number }
 const TOKEN_KEY = 'school_admin_token'
 
 const imageAccept = 'image/jpeg,image/png,image/webp,image/avif'
-const maxImageBytes = 5 * 1024 * 1024
-
-function validateImageFile(file: File) {
-  if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)) throw new Error('Choose a JPEG, PNG, WebP, or AVIF image.')
-  if (file.size > maxImageBytes) throw new Error('Images must be 5 MB or smaller.')
-}
-
-function TeacherPhotoList({ teachers, token, onReload, onError, onUpdate, onDelete }: { teachers: Teacher[]; token: string; onReload: () => Promise<void>; onError: (message: string) => void; onUpdate: (event: FormEvent<HTMLFormElement>, teacher: Teacher) => Promise<void>; onDelete: (teacher: Teacher) => void }) {
-  async function uploadPhoto(event: FormEvent<HTMLFormElement>, teacherId: string) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const file = new FormData(form).get('image')
-    if (!(file instanceof File) || file.size === 0) return onError('Choose a teacher photo first.')
-    try { validateImageFile(file); await apiRequest(`/teachers/${teacherId}/photo`, { method: 'POST', body: new FormData(form) }, token); await onReload() }
-    catch (error) { onError(error instanceof Error ? error.message : 'Could not upload teacher photo.') }
-  }
-  async function removePhoto(teacherId: string) {
-    try { await apiRequest(`/teachers/${teacherId}/photo`, { method: 'DELETE' }, token); await onReload() }
-    catch (error) { onError(error instanceof Error ? error.message : 'Could not delete teacher photo.') }
-  }
-  return <div className="admin-teacher-list">{teachers.map((teacher) => <article className="admin-teacher-row" key={teacher._id}>
-    {teacher.photoUrl ? <img className="admin-teacher-preview" src={teacher.photoUrl} alt={`${teacher.name} profile`} onError={handleImageError} /> : <div className="admin-teacher-preview teacher-initials" aria-label="No photo uploaded">{teacher.name.split(' ').map((part) => part[0]).slice(0, 2).join('')}</div>}
-    <div className="admin-teacher-info"><h3>{teacher.name}</h3><p>{teacher.role}</p><details className="admin-edit-details"><summary>Edit profile</summary><form className="admin-edit-form" onSubmit={(event) => void onUpdate(event, teacher)}><input name="name" aria-label="Teacher name" defaultValue={teacher.name} required maxLength={100} /><input name="role" aria-label="Teacher role" defaultValue={teacher.role} required maxLength={100} /><input name="photoUrl" aria-label="Photo URL" type="url" defaultValue={teacher.photoUrl?.startsWith('http') ? teacher.photoUrl : ''} /><textarea name="bio" aria-label="Teacher introduction" defaultValue={teacher.bio} maxLength={800} /><button className="button button-small button-dark">Save profile</button></form></details></div>
-    <form className="admin-inline-upload" onSubmit={(event) => void uploadPhoto(event, teacher._id)}><input name="image" type="file" accept={imageAccept} required aria-label={`Choose photo for ${teacher.name}`} /><button className="button button-small button-dark"><Upload size={14} /> Replace photo</button></form>
-    {teacher.photoUrl && <button className="admin-image-delete" onClick={() => void removePhoto(teacher._id)} aria-label={`Delete ${teacher.name} photo`}><Trash2 size={17} /></button>}
-    <button className="admin-image-delete" onClick={() => onDelete(teacher)} aria-label={`Delete teacher ${teacher.name}`}><Trash2 size={17} /></button>
-  </article>)}</div>
-}
 
 function SchoolMediaManager({ images, token, onReload, onError }: { images: SchoolImage[]; token: string; onReload: () => Promise<void>; onError: (message: string) => void }) {
   const [category, setCategory] = useState<SchoolImage['category']>('gallery')
@@ -118,6 +90,7 @@ export function AdminPage() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) { sessionStorage.removeItem(TOKEN_KEY); setToken('') }
       setError(err instanceof Error ? err.message : 'Could not load the dashboard.')
+      throw err
     }
   }
   useEffect(() => {
@@ -151,17 +124,6 @@ export function AdminPage() {
       sessionStorage.setItem(TOKEN_KEY, response.token); setToken(response.token)
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to sign in.') }
   }
-  async function addTeacher(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const formElement = event.currentTarget; const form = new FormData(formElement)
-    try { await apiRequest('/teachers', { method: 'POST', body: JSON.stringify(Object.fromEntries(form)) }, token); formElement.reset(); await loadDashboard(token) }
-    catch (err) { setError(err instanceof Error ? err.message : 'Unable to add teacher.') }
-  }
-  async function updateTeacher(event: FormEvent<HTMLFormElement>, teacher: Teacher) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    try { await apiRequest(`/teachers/${teacher._id}`, { method: 'PUT', body: JSON.stringify(Object.fromEntries(form)) }, token); await loadDashboard(token) }
-    catch (err) { setError(err instanceof Error ? err.message : 'Unable to update teacher.') }
-  }
   async function addClass(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const formElement = event.currentTarget; const form = new FormData(formElement)
     try { await apiRequest('/classes', { method: 'POST', body: JSON.stringify(Object.fromEntries(form)) }, token); formElement.reset(); await loadDashboard(token) }
@@ -185,7 +147,7 @@ export function AdminPage() {
         <div className="admin-tabs">{(['enquiries', 'school', 'teachers', 'classes', 'facilities', 'images', 'announcements', 'testimonials'] as const).map((item) => <button className={tab === item ? 'selected' : ''} key={item} onClick={() => setTab(item)}>{item === 'school' ? 'School info' : item[0].toUpperCase() + item.slice(1)}{item === 'enquiries' ? ` (${enquiries.length})` : ''}</button>)}</div>
         {tab === 'enquiries' && <section className="admin-list">{enquiries.length ? enquiries.map((item) => <article key={item._id}><div><small>{new Date(item.createdAt).toLocaleDateString()} · {item.status}</small><h3>{item.studentName} · {item.classApplyingFor}</h3><p>Parent: {item.parentName} · <a href={`tel:${item.phone}`}>{item.phone}</a> · <a href={`mailto:${item.email}`}>{item.email}</a></p>{item.message && <p>{item.message}</p>}<label className="admin-status">Enquiry status<select value={item.status} onChange={(event) => void updateEnquiryStatus(item._id, event.target.value as Enquiry['status'])}><option value="new">New</option><option value="contacted">Contacted</option><option value="closed">Closed</option></select></label></div><button aria-label={`Delete enquiry from ${item.parentName}`} onClick={() => void removeItem(`/enquiries/${item._id}`)}><Trash2 size={17} /></button></article>) : <p>No admission enquiries yet.</p>}</section>}
         {tab === 'school' && <SettingsManager settings={settings} token={token} onSaved={(updated) => { setSettings(updated); setError('') }} onError={setError} />}
-        {tab === 'teachers' && <><form className="admin-add-form" onSubmit={addTeacher}><input name="name" placeholder="Teacher name" required maxLength={100} /><input name="role" placeholder="Role / subject" required maxLength={100} /><input name="bio" placeholder="Short introduction (optional)" maxLength={800} /><button className="button button-dark"><Plus size={15} /> Add teacher</button></form><TeacherPhotoList teachers={teachers} token={token} onReload={() => loadDashboard(token)} onError={setError} onUpdate={updateTeacher} onDelete={(teacher) => void removeItem(`/teachers/${teacher._id}`)} /></>}
+        {tab === 'teachers' && <TeacherManager teachers={teachers} token={token} onReload={async () => { await loadDashboard(token); setError('') }} onError={setError} />}
         {tab === 'classes' && <><form className="admin-add-form" onSubmit={addClass}><input name="name" placeholder="Class name" required maxLength={80} /><input name="ageRange" placeholder="Age range" maxLength={60} /><input name="description" placeholder="Description" required maxLength={500} /><button className="button button-dark"><Plus size={15} /> Add class</button></form><div className="admin-list">{classes.map((item) => <article key={item._id}><div><h3>{item.name}</h3><p>{item.ageRange} · {item.description}</p><details className="admin-edit-details"><summary>Edit class</summary><form className="admin-edit-form" onSubmit={(event) => void updateClass(event, item)}><input name="name" aria-label="Class name" defaultValue={item.name} required maxLength={80} /><input name="ageRange" aria-label="Class age range" defaultValue={item.ageRange} maxLength={60} /><textarea name="description" aria-label="Class description" defaultValue={item.description} required maxLength={500} /><button className="button button-small button-dark">Save class</button></form></details></div><button aria-label={`Delete ${item.name}`} onClick={() => void removeItem(`/classes/${item._id}`)}><Trash2 size={17} /></button></article>)}</div></>}
         {tab === 'facilities' && <FacilityManager facilities={facilities} token={token} onReload={() => loadDashboard(token)} onError={setError} />}
         {tab === 'images' && <SchoolMediaManager images={images} token={token} onReload={() => loadDashboard(token)} onError={setError} />}

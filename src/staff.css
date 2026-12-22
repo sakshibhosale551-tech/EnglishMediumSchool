@@ -1,0 +1,15 @@
+.staff-demo-notice{margin:28px 0 0;padding:13px 17px;border-left:3px solid #c4785c;background:#fff6e8;color:#694e3e;font-size:12px;line-height:1.6}
+.staff-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.teacher-card{background:#fff;border:1px solid #e8e4da;border-radius:8px;box-shadow:0 12px 32px #203b450d;transition:transform .2s ease,box-shadow .2s ease}
+.teacher-card:hover{transform:translateY(-4px);box-shadow:0 18px 38px #203b4518}
+.teacher-card>img,.teacher-card>.teacher-initials{height:290px}
+.teacher-card-content{padding:21px!important}
+.teacher-card .teacher-role{display:inline-block;margin-bottom:8px;padding:6px 9px;border-radius:20px;background:#f8eee5;color:#a35f48;font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.teacher-card h3{margin:3px 0 8px;font-size:23px}
+.teacher-card .teacher-qualification{margin:0;color:#52666b;font-size:12px;font-weight:600}
+.teacher-card .teacher-experience{display:inline-block;margin:12px 0;padding:7px 10px;border-radius:4px;background:#eaf1eb;color:#405f4c;font-size:10px;font-weight:600}
+.teacher-card .teacher-bio{margin:2px 0 0;color:#647174;font-size:12px;line-height:1.7}
+@media(min-width:681px) and (max-width:1000px){.staff-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-card>img,.teacher-card>.teacher-initials{height:270px}}
+@media(max-width:680px){.staff-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.teacher-card{border-radius:6px}.teacher-card>img,.teacher-card>.teacher-initials{height:190px}.teacher-card-content{padding:13px!important}.teacher-card .teacher-role{font-size:8px;letter-spacing:.04em}.teacher-card h3{font-size:17px}.teacher-card .teacher-qualification{font-size:10px}.teacher-card .teacher-experience{margin:9px 0;padding:6px 7px;font-size:9px}.teacher-card .teacher-bio{font-size:10px;line-height:1.55}.staff-demo-notice{font-size:11px}}
+@media(max-width:420px){.staff-grid{grid-template-columns:1fr}.teacher-card>img,.teacher-card>.teacher-initials{height:250px}.teacher-card-content{padding:17px!important}.teacher-card h3{font-size:20px}.teacher-card .teacher-bio{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.teacher-card{transition:none}}

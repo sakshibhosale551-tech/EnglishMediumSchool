@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { AdminPage } from '../AdminPage'
-import { SettingsManager } from '../SchoolContentManager'
+import { SettingsManager, TeacherManager } from '../SchoolContentManager'
+import { StaffPage } from '../InformationPages'
 import { defaultSchoolSettings } from '../../lib/api'
 
 function response(body: unknown, status = 200) {
@@ -68,5 +69,51 @@ describe('admin workflows', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/settings')
     expect(request.method).toBe('PUT')
     expect(new Headers(request.headers).get('Authorization')).toBe('Bearer temporary-token')
+  })
+
+  it('creates a teacher profile with qualifications and experience and reports success', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ teacher: { _id: 'teacher-1' } }, 201))
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    render(<TeacherManager teachers={[]} token="temporary-token" onReload={vi.fn(async () => {})} onError={vi.fn()} />)
+
+    await user.type(screen.getByLabelText('Full name'), 'Mrs. Priya Sharma')
+    await user.type(screen.getByLabelText('Professional designation'), 'Pre-Primary Teacher')
+    await user.type(screen.getByLabelText('Educational qualification'), 'B.Ed.')
+    await user.clear(screen.getByLabelText('Years of experience'))
+    await user.type(screen.getByLabelText('Years of experience'), '5')
+    await user.type(screen.getByLabelText('Professional description'), 'A sample description.')
+    await user.click(screen.getByRole('button', { name: 'Add teacher' }))
+
+    expect((await screen.findByRole('status')).textContent).toContain('Teacher profile added.')
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(JSON.parse(String(request.body))).toEqual(expect.objectContaining({
+      name: 'Mrs. Priya Sharma',
+      role: 'Pre-Primary Teacher',
+      qualification: 'B.Ed.',
+      experienceYears: 5,
+    }))
+  })
+
+  it('shows teacher qualifications, experience and the demonstration disclaimer publicly', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (new URL(String(input)).pathname.endsWith('/public/teachers')) {
+        return response({ teachers: [{
+          _id: 'demo-1',
+          name: 'Mrs. Priya Sharma',
+          role: 'Pre-Primary Teacher',
+          qualification: 'B.Ed.',
+          experienceYears: 5,
+          bio: 'A sample description.',
+          isDemo: true,
+        }] })
+      }
+      return response({ teachers: [] })
+    }))
+    render(<MemoryRouter><StaffPage /></MemoryRouter>)
+
+    expect(await screen.findByText('B.Ed.')).toBeTruthy()
+    expect(screen.getByText('5 years experience')).toBeTruthy()
+    expect(screen.getByRole('note').textContent).toContain('not verified school staff')
   })
 })

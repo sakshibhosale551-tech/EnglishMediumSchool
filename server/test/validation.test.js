@@ -21,6 +21,9 @@ test('admission validation requires bounded contact and student fields', () => {
 test('teacher and class schemas accept safe optional fields and reject invalid URLs', () => {
   assert.equal(teacherSchema.safeParse({ name: 'Teacher', role: 'Primary', photoUrl: 'https://example.test/photo.jpg' }).success, true)
   assert.equal(teacherSchema.safeParse({ name: 'Teacher', role: 'Primary', photoUrl: 'javascript:alert(1)' }).success, false)
+  assert.equal(teacherSchema.safeParse({ name: 'Teacher', role: 'Primary', qualification: 'B.Ed.', experienceYears: 5 }).success, true)
+  assert.equal(teacherSchema.safeParse({ name: 'Teacher', role: 'Primary', experienceYears: '5' }).success, false)
+  assert.equal(teacherSchema.safeParse({ name: 'Teacher', role: 'Primary', experienceYears: 61 }).success, false)
   const result = schoolClassSchema.safeParse({ name: 'Nursery', description: 'A welcoming early-years class.' })
   assert.equal(result.success, true)
   if (result.success) assert.equal(result.data.ageRange, '')

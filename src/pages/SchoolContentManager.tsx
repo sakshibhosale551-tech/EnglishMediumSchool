@@ -1,10 +1,154 @@
 import { useState, type FormEvent } from 'react'
-import { CheckCircle2, Plus, Trash2, X } from '../components/icons'
+import { CheckCircle2, Plus, Trash2, Upload, X } from '../components/icons'
 import { defaultSchoolSettings, type SchoolSettings, apiRequest } from '../lib/api'
+import { handleImageError, validateImageFile } from '../lib/image'
 
+export type Teacher = {
+  _id: string
+  name: string
+  role: string
+  qualification?: string
+  experienceYears?: number
+  bio?: string
+  photoUrl?: string
+  photoPublicId?: string
+  isDemo?: boolean
+  published?: boolean
+}
 export type Announcement = { _id: string; title: string; body: string; publishedAt: string }
 export type Testimonial = { _id: string; quote: string; name: string; role: string }
 export type Facility = { _id: string; title: string; description: string }
+
+export function TeacherManager({ teachers, token, onReload, onError }: {
+  teachers: Teacher[]
+  token: string
+  onReload: () => Promise<void>
+  onError: (message: string) => void
+}) {
+  const [editing, setEditing] = useState<Teacher | null>(null)
+  const [busy, setBusy] = useState('')
+  const [message, setMessage] = useState('')
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = Object.fromEntries(new FormData(form))
+    setMessage('')
+    const experienceYears = Number(values.experienceYears)
+    if (!Number.isInteger(experienceYears) || experienceYears < 0 || experienceYears > 60) {
+      onError('Enter a whole number of experience years from 0 to 60.')
+      return
+    }
+    setBusy('profile')
+    try {
+      await apiRequest(editing ? `/teachers/${editing._id}` : '/teachers', {
+        method: editing ? 'PUT' : 'POST',
+        body: JSON.stringify({ ...values, experienceYears, published: values.published === 'on' }),
+      }, token)
+      await onReload()
+      setEditing(null)
+      form.reset()
+      setMessage(editing ? 'Teacher profile updated.' : 'Teacher profile added.')
+    } catch (error) {
+      onError(error instanceof Error ? error.message : 'Could not save teacher profile.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function remove(teacher: Teacher) {
+    if (!window.confirm(`Delete ${teacher.name}'s profile${teacher.photoPublicId ? ' and its managed photograph' : ''}? This cannot be undone.`)) return
+    setMessage('')
+    setBusy(teacher._id)
+    try {
+      await apiRequest(`/teachers/${teacher._id}`, { method: 'DELETE' }, token)
+      await onReload()
+      setMessage(`${teacher.name} was removed.`)
+    } catch (error) {
+      onError(error instanceof Error ? error.message : 'Could not delete teacher.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function uploadPhoto(event: FormEvent<HTMLFormElement>, teacher: Teacher) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const file = new FormData(form).get('image')
+    setMessage('')
+    if (!(file instanceof File) || file.size === 0) {
+      onError('Choose a teacher photo first.')
+      return
+    }
+    setBusy(teacher._id)
+    try {
+      validateImageFile(file)
+      await apiRequest(`/teachers/${teacher._id}/photo`, { method: 'POST', body: new FormData(form) }, token)
+      await onReload()
+      form.reset()
+      setMessage(`${teacher.name}'s photo was uploaded.`)
+    } catch (error) {
+      onError(error instanceof Error ? error.message : 'Could not upload teacher photo.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function removePhoto(teacher: Teacher) {
+    setMessage('')
+    setBusy(teacher._id)
+    try {
+      await apiRequest(`/teachers/${teacher._id}/photo`, { method: 'DELETE' }, token)
+      await onReload()
+      setMessage(`${teacher.name}'s photo was removed.`)
+    } catch (error) {
+      onError(error instanceof Error ? error.message : 'Could not remove teacher photo.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  return <section className="admin-teachers-manager">
+    <form className="admin-content-form admin-teacher-form" key={editing?._id ?? 'new-teacher'} onSubmit={(event) => void save(event)}>
+      <h2>{editing ? 'Edit teacher profile' : 'Add a teacher'}</h2>
+      <p>Profiles added here use the same school records shown on the public Teachers page.</p>
+      <label>Full name<input name="name" defaultValue={editing?.name} required maxLength={100} /></label>
+      <label>Professional designation<input name="role" defaultValue={editing?.role} required maxLength={100} /></label>
+      <label>Educational qualification<input name="qualification" defaultValue={editing?.qualification} maxLength={200} placeholder="e.g. B.Sc., B.Ed." /></label>
+      <label>Years of experience<input name="experienceYears" type="number" min="0" max="60" step="1" defaultValue={editing?.experienceYears ?? 0} required /></label>
+      <label>Professional description<textarea name="bio" defaultValue={editing?.bio} rows={4} maxLength={800} /></label>
+      <label className="admin-teacher-publish"><input name="published" type="checkbox" defaultChecked={editing?.published ?? true} /> Show this profile on the public Teachers page</label>
+      <div className="admin-form-actions">
+        <button className="button button-dark" disabled={busy !== ''}><Plus size={15} />{busy ? 'Saving…' : editing ? 'Save teacher profile' : 'Add teacher'}</button>
+        {editing && <button className="admin-cancel" type="button" onClick={() => setEditing(null)}><X size={15} /> Cancel</button>}
+      </div>
+    </form>
+    {message && <p className="admin-teacher-feedback" role="status">{message}</p>}
+    <div className="admin-teacher-cards">{teachers.map((teacher) => <article className="admin-teacher-card" key={teacher._id}>
+      {teacher.photoUrl
+        ? <img src={teacher.photoUrl} alt={`${teacher.name} profile`} onError={handleImageError} />
+        : <div className="admin-teacher-avatar" aria-hidden="true">{teacher.name.split(' ').map((part) => part[0]).slice(0, 2).join('')}</div>}
+      <div className="admin-teacher-card-body">
+        <span className="admin-teacher-role">{teacher.role}</span>
+        <h3>{teacher.name}</h3>
+        <p>{teacher.qualification || 'Qualification not provided'} · {teacher.experienceYears ?? 0} years experience</p>
+        {teacher.bio && <p className="admin-teacher-description">{teacher.bio}</p>}
+        <small className={`admin-teacher-status${teacher.published === false ? ' is-unpublished' : ''}`}>{teacher.published === false ? 'Unpublished' : 'Published'}</small>
+        {teacher.isDemo && <small className="admin-demo-label">Demonstration profile · not verified staff</small>}
+        <div className="admin-teacher-actions">
+          <button type="button" onClick={() => { setEditing(teacher); setMessage('') }}>Edit profile</button>
+          <form className="admin-inline-upload" onSubmit={(event) => void uploadPhoto(event, teacher)}>
+            <label className="admin-photo-pick">Choose photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-label={`Choose photo for ${teacher.name}`} /></label>
+            <button type="submit" disabled={busy !== ''}><Upload size={14} /> Upload</button>
+          </form>
+          {teacher.photoUrl && <button type="button" onClick={() => void removePhoto(teacher)} disabled={busy !== ''}>Remove photo</button>}
+          <button type="button" className="admin-teacher-delete" onClick={() => void remove(teacher)} disabled={busy !== ''}><Trash2 size={15} /> Delete</button>
+        </div>
+      </div>
+    </article>)}</div>
+    {teachers.length === 0 && <p className="admin-teacher-empty">No teacher profiles yet. Add one above or run the demonstration profile seed command.</p>}
+  </section>
+}
 
 export function SettingsManager({ settings, token, onSaved, onError }: {
   settings: SchoolSettings

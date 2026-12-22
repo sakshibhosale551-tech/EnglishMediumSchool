@@ -61,6 +61,8 @@ CLOUDINARY_API_SECRET=
 
 The admin dashboard manages homepage banner images and copy, gallery/facility/teacher images, school settings, classes, facilities, teachers, admission enquiries, announcements and testimonials in MongoDB. Upload, replacement and deletion require an admin JWT; public pages read published records through the `/api/public/*` endpoints. Uploads accept JPEG, PNG, WebP, and AVIF images up to 5 MB. A Cloudinary account is needed for live image operations; API integration tests use an isolated mock storage adapter.
 
+To add the five sample teacher profiles for demonstration, run `npm --prefix server run seed:demo-teachers` in an environment configured with `MONGODB_URI`. This is an explicit, optional operation: it adds only profiles whose names do not already exist, leaves matching records unchanged, and marks inserted profiles as demonstrations. Their public profiles show a notice that they are not verified school staff. Replace sample details and photos with school-approved content before launch.
+
 ## Production deployment
 
 `render.yaml` and `server/Dockerfile` prepare the API for Render using its Docker runtime. `vercel.json` configures the SPA build/output and client-side route fallback.

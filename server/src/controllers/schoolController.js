@@ -2,7 +2,7 @@ import { Teacher } from '../models/Teacher.js'
 import { SchoolClass } from '../models/SchoolClass.js'
 
 export async function listPublicTeachers(req, res) {
-  const teachers = await Teacher.find({ published: true }).sort({ name: 1 }).select('name role bio photoUrl').lean()
+  const teachers = await Teacher.find({ published: true }).sort({ name: 1 }).select('name role qualification experienceYears bio photoUrl isDemo').lean()
   res.json({ teachers })
 }
 export async function listTeachers(req, res) {
