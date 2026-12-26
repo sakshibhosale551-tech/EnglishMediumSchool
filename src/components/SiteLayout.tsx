@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, Menu, X } from './icons'
 import { navItems } from '../data'
 import { defaultSchoolSettings, usePublicData } from '../lib/api'
@@ -8,10 +9,49 @@ const currentYear = new Date().getFullYear()
 
 export function SiteLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const navigate = useNavigate()
+  const footerClickCount = useRef(0)
+  const footerClickTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   const { data: settings, error: settingsError } = usePublicData('/public/settings', defaultSchoolSettings)
+
   useEffect(() => {
     document.title = `${settings.schoolName} | ${settings.tagline}`
   }, [settings.schoolName, settings.tagline])
+
+  useEffect(() => {
+    return () => {
+      if (footerClickTimer.current) {
+        clearTimeout(footerClickTimer.current)
+      }
+    }
+  }, [])
+
+  function handleFooterBrandClick(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault()
+
+    footerClickCount.current += 1
+
+    if (footerClickCount.current === 5) {
+      if (footerClickTimer.current) {
+        clearTimeout(footerClickTimer.current)
+      }
+
+      footerClickCount.current = 0
+      footerClickTimer.current = null
+      navigate('/admin')
+      return
+    }
+
+    if (footerClickCount.current === 1) {
+      footerClickTimer.current = setTimeout(() => {
+        footerClickCount.current = 0
+        footerClickTimer.current = null
+      }, 3000)
+    }
+
+    navigate('/')
+  }
 
   return (
     <>
@@ -32,7 +72,10 @@ export function SiteLayout() {
       <footer className="site-footer">
         <div className="footer-main">
           <div className="footer-brand">
-            <Link to="/" className="brand brand-light"><span className="brand-mark">✳</span><span className="brand-name"><strong>{settings.schoolName}</strong><small>ENGLISH MEDIUM SCHOOL</small></span></Link>
+            <Link to="/" className="brand brand-light" onClick={handleFooterBrandClick}>
+              <span className="brand-mark">✳</span>
+              <span className="brand-name"><strong>{settings.schoolName}</strong><small>ENGLISH MEDIUM SCHOOL</small></span>
+            </Link>
             <p>A warm, welcoming place where every child can discover their own bright beginning.</p>
             {settings.email && <a className="footer-mail" href={`mailto:${settings.email}`}>{settings.email} <ArrowUpRight size={15} /></a>}
             {(settings.facebookUrl || settings.instagramUrl) && <div className="footer-socials">{settings.facebookUrl && <a href={settings.facebookUrl} target="_blank" rel="noopener noreferrer">Facebook <ArrowUpRight size={13} /></a>}{settings.instagramUrl && <a href={settings.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram <ArrowUpRight size={13} /></a>}</div>}
@@ -46,3 +89,4 @@ export function SiteLayout() {
     </>
   )
 }
+
