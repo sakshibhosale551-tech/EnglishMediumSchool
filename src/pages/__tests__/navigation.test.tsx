@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../../App'
@@ -18,6 +18,7 @@ describe('public school navigation', () => {
     }))
     const user = userEvent.setup()
     render(<App />)
+    const mainNav = within(screen.getByRole('navigation', { name: 'Main navigation' }))
 
     const publicRoutes = [
       ['Home', '/', /building bright futures/i],
@@ -30,13 +31,13 @@ describe('public school navigation', () => {
       ['Contact', '/contact', /come say hello/i],
     ] as const
     for (const [label, href, heading] of publicRoutes) {
-      const link = screen.getByRole('link', { name: label })
+      const link = mainNav.getByRole('link', { name: label })
       expect(link.getAttribute('href')).toBe(href)
       await user.click(link)
-      expect(await screen.findByRole('heading', { name: heading })).toBeTruthy()
+      expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
     }
     await user.click(screen.getByRole('link', { name: 'Enquire now' }))
     await waitFor(() => expect(screen.getByRole('heading', { name: /start a conversation/i })).toBeTruthy())
-    expect(screen.getByRole('link', { name: 'Contact' }).getAttribute('href')).toBe('/contact')
+    expect(mainNav.getByRole('link', { name: 'Contact' }).getAttribute('href')).toBe('/contact')
   })
 })

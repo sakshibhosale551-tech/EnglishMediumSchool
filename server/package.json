@@ -5,11 +5,12 @@
   "scripts": {
     "dev": "node --watch-path=src --watch-path=package.json src/index.js",
     "start": "node src/index.js",
+    "build": "node -e \"console.log('Backend build complete')\"",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "test:integration": "node --test --test-concurrency=1 test/api.test.js",
     "admin:create": "node src/scripts/create-admin.js",
-    "seed:demo-teachers": "node src/scripts/seed-demo-teachers.js",
-    "build": "node -e \"console.log('Backend build complete')\""
+    "seed:demo-teachers": "node src/scripts/seed-demo-teachers.js"
+
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

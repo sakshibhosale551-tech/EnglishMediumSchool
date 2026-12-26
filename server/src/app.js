@@ -26,5 +26,4 @@ export function createApp({ mediaStorage = createCloudinaryStorage() } = {}) {
 }
 
 export const app = createApp()
-
 export default app
