@@ -1,16 +1,53 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import { motion, useReducedMotion } from 'framer-motion'
 import '../admin.css'
 import '../teacher-admin.css'
 import { ArrowLeft, LogOut, Plus, Trash2, Upload } from '../components/icons'
 import { handleImageError, validateImageFile } from '../lib/image'
+import { useScrollReveals } from '../hooks/useScrollReveals'
 import { ApiError, apiRequest, defaultSchoolSettings, type SchoolSettings } from '../lib/api'
 import { AnnouncementManager, FacilityManager, SettingsManager, TeacherManager, TestimonialManager, type Announcement, type Facility, type Teacher, type Testimonial } from './SchoolContentManager'
 
 type Enquiry = { _id: string; studentName: string; parentName: string; phone: string; email: string; classApplyingFor: string; message?: string; status: 'new' | 'contacted' | 'closed'; createdAt: string }
 type ClassItem = { _id: string; name: string; ageRange: string; description: string }
 type SchoolImage = { _id: string; category: 'hero' | 'gallery' | 'facility'; title: string; altText: string; url: string; publicId: string; bytes: number }
+type AdminDashboardData = {
+  teachers: { teachers: Teacher[] }
+  enquiries: { enquiries: Enquiry[] }
+  classes: { classes: ClassItem[] }
+  images: { images: SchoolImage[] }
+  settings: { settings: SchoolSettings }
+  announcements: { announcements: Announcement[] }
+  testimonials: { testimonials: Testimonial[] }
+  facilities: { facilities: Facility[] }
+}
 const TOKEN_KEY = 'school_admin_token'
+const dashboardRequests = new Map<string, Promise<AdminDashboardData>>()
+
+function requestDashboard(authToken: string): Promise<AdminDashboardData> {
+  const inFlight = dashboardRequests.get(authToken)
+  if (inFlight) return inFlight
+
+  const request = Promise.all([
+    apiRequest<{ teachers: Teacher[] }>('/teachers', {}, authToken),
+    apiRequest<{ enquiries: Enquiry[] }>('/enquiries', {}, authToken),
+    apiRequest<{ classes: ClassItem[] }>('/classes', {}, authToken),
+    apiRequest<{ images: SchoolImage[] }>('/media', {}, authToken),
+    apiRequest<{ settings: SchoolSettings }>('/public/settings', {}, authToken),
+    apiRequest<{ announcements: Announcement[] }>('/announcements', {}, authToken),
+    apiRequest<{ testimonials: Testimonial[] }>('/testimonials', {}, authToken),
+    apiRequest<{ facilities: Facility[] }>('/facilities', {}, authToken),
+  ]).then(([teachers, enquiries, classes, images, settings, announcements, testimonials, facilities]) => ({
+    teachers, enquiries, classes, images, settings, announcements, testimonials, facilities,
+  }))
+  let trackedRequest: Promise<AdminDashboardData>
+  trackedRequest = request.finally(() => {
+    if (dashboardRequests.get(authToken) === trackedRequest) dashboardRequests.delete(authToken)
+  })
+  dashboardRequests.set(authToken, trackedRequest)
+  return trackedRequest
+}
 
 const imageAccept = 'image/jpeg,image/png,image/webp,image/avif'
 
@@ -62,6 +99,8 @@ function SchoolMediaManager({ images, token, onReload, onError }: { images: Scho
 }
 
 export function AdminPage() {
+  const location = useLocation()
+  const reduceMotion = useReducedMotion()
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) ?? '')
   const [error, setError] = useState('')
   const [teachers, setTeachers] = useState<Teacher[]>([])
@@ -73,20 +112,12 @@ export function AdminPage() {
   const [settings, setSettings] = useState<SchoolSettings>(defaultSchoolSettings)
   const [facilities, setFacilities] = useState<Facility[]>([])
   const [tab, setTab] = useState<'enquiries' | 'school' | 'teachers' | 'classes' | 'facilities' | 'images' | 'announcements' | 'testimonials'>('enquiries')
+  useScrollReveals(`${location.pathname}:${tab}:${Boolean(token)}:${teachers.length}:${enquiries.length}:${classes.length}:${images.length}:${announcements.length}:${testimonials.length}:${facilities.length}`)
 
   async function loadDashboard(authToken: string) {
     try {
-      const [teacherData, enquiryData, classData, imageData, settingsData, announcementData, testimonialData, facilityData] = await Promise.all([
-        apiRequest<{ teachers: Teacher[] }>('/teachers', {}, authToken),
-        apiRequest<{ enquiries: Enquiry[] }>('/enquiries', {}, authToken),
-        apiRequest<{ classes: ClassItem[] }>('/classes', {}, authToken),
-        apiRequest<{ images: SchoolImage[] }>('/media', {}, authToken),
-        apiRequest<{ settings: SchoolSettings }>('/public/settings', {}, authToken),
-        apiRequest<{ announcements: Announcement[] }>('/announcements', {}, authToken),
-        apiRequest<{ testimonials: Testimonial[] }>('/testimonials', {}, authToken),
-        apiRequest<{ facilities: Facility[] }>('/facilities', {}, authToken),
-      ])
-      setTeachers(teacherData.teachers); setEnquiries(enquiryData.enquiries); setClasses(classData.classes); setImages(imageData.images); setSettings(settingsData.settings); setAnnouncements(announcementData.announcements); setTestimonials(testimonialData.testimonials); setFacilities(facilityData.facilities); setError('')
+      const data = await requestDashboard(authToken)
+      setTeachers(data.teachers.teachers); setEnquiries(data.enquiries.enquiries); setClasses(data.classes.classes); setImages(data.images.images); setSettings(data.settings.settings); setAnnouncements(data.announcements.announcements); setTestimonials(data.testimonials.testimonials); setFacilities(data.facilities.facilities); setError('')
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) { sessionStorage.removeItem(TOKEN_KEY); setToken('') }
       setError(err instanceof Error ? err.message : 'Could not load the dashboard.')
@@ -96,18 +127,9 @@ export function AdminPage() {
   useEffect(() => {
     if (!token) return
     let active = true
-    Promise.all([
-      apiRequest<{ teachers: Teacher[] }>('/teachers', {}, token),
-      apiRequest<{ enquiries: Enquiry[] }>('/enquiries', {}, token),
-      apiRequest<{ classes: ClassItem[] }>('/classes', {}, token),
-      apiRequest<{ images: SchoolImage[] }>('/media', {}, token),
-      apiRequest<{ settings: SchoolSettings }>('/public/settings', {}, token),
-      apiRequest<{ announcements: Announcement[] }>('/announcements', {}, token),
-      apiRequest<{ testimonials: Testimonial[] }>('/testimonials', {}, token),
-      apiRequest<{ facilities: Facility[] }>('/facilities', {}, token),
-    ]).then(([teacherData, enquiryData, classData, imageData, settingsData, announcementData, testimonialData, facilityData]) => {
+    requestDashboard(token).then((data) => {
       if (!active) return
-      setTeachers(teacherData.teachers); setEnquiries(enquiryData.enquiries); setClasses(classData.classes); setImages(imageData.images); setSettings(settingsData.settings); setAnnouncements(announcementData.announcements); setTestimonials(testimonialData.testimonials); setFacilities(facilityData.facilities); setError('')
+      setTeachers(data.teachers.teachers); setEnquiries(data.enquiries.enquiries); setClasses(data.classes.classes); setImages(data.images.images); setSettings(data.settings.settings); setAnnouncements(data.announcements.announcements); setTestimonials(data.testimonials.testimonials); setFacilities(data.facilities.facilities); setError('')
     }).catch((err: unknown) => {
       if (!active) return
       if (err instanceof ApiError && err.status === 401) { sessionStorage.removeItem(TOKEN_KEY); setToken('') }
@@ -139,7 +161,7 @@ export function AdminPage() {
   async function updateEnquiryStatus(id: string, status: Enquiry['status']) { try { await apiRequest(`/enquiries/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }, token); await loadDashboard(token) } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update enquiry.') } }
   function signOut() { sessionStorage.removeItem(TOKEN_KEY); setToken(''); setTeachers([]); setEnquiries([]); setClasses([]); setImages([]); setAnnouncements([]); setTestimonials([]) }
 
-  return <div className="admin-page">
+  return <motion.div className="admin-page page-transition" initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.36, ease: [0.22, 0.61, 0.36, 1] }}>
     <header className="admin-header"><Link to="/" className="text-link"><ArrowLeft size={16} /> Back to website</Link><strong>School administrator</strong>{token && <button onClick={signOut}><LogOut size={15} /> Sign out</button>}</header>
     {!token ? <form className="admin-login" onSubmit={signIn}><span className="eyebrow">Private area</span><h1>Welcome back.</h1><p>Sign in to manage admissions and school information.</p><label>Email<input name="email" type="email" required autoComplete="username" /></label><label>Password<input name="password" type="password" required autoComplete="current-password" /></label>{error && <p className="admin-error" role="alert">{error}</p>}<button className="button button-dark">Sign in</button><small>Create the first administrator using the API bootstrap instructions in README.</small></form> :
       <main className="admin-main">
@@ -154,5 +176,5 @@ export function AdminPage() {
         {tab === 'announcements' && <AnnouncementManager announcements={announcements} token={token} onReload={() => loadDashboard(token)} onError={setError} />}
         {tab === 'testimonials' && <TestimonialManager testimonials={testimonials} token={token} onReload={() => loadDashboard(token)} onError={setError} />}
       </main>}
-  </div>
+  </motion.div>
 }

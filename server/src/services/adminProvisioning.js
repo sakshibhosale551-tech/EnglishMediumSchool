@@ -36,3 +36,21 @@ export async function provisionAdminAccount({ email, password, name }, adminMode
 
   return { email: normalizedEmail, created: result.upsertedCount === 1 }
 }
+
+export async function resetAdminPassword({ email, password }, adminModel = Admin) {
+  const credentials = loginSchema.safeParse({ email, password })
+  if (!credentials.success || password.length < 12) {
+    throw new AdminProvisioningInputError('Email must be valid and the new password must be between 12 and 200 characters.')
+  }
+
+  const normalizedEmail = credentials.data.email.toLowerCase()
+  const passwordHash = await bcrypt.hash(password, 12)
+  const result = await adminModel.updateOne(
+    { email: normalizedEmail },
+    { $set: { passwordHash } },
+    { runValidators: true },
+  )
+
+  if (result.matchedCount !== 1) return { email: normalizedEmail, updated: false }
+  return { email: normalizedEmail, updated: true }
+}

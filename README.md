@@ -30,6 +30,16 @@ Or use `npm start` for production mode. From the repository root, `npm run serve
 
 Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters) in `server/.env` or the process environment, then run `npm --prefix server run admin:create`. The script creates the account or updates the password for an existing account with that email. Passwords are hashed with bcrypt, and the script does not log them. There is no public admin registration or default administrator account.
 
+### Recover an existing admin password
+
+An authorized project owner with access to the backend environment and its MongoDB database can reset an existing administrator password from the project root:
+
+```sh
+npm --prefix server run admin:reset-password
+```
+
+The command requires an interactive terminal and the backend's existing `MONGODB_URI` configuration. Enter the existing admin email, then enter and confirm a new password (12–200 characters); password input is hidden. It updates only the matching admin's bcrypt password hash, never creates an account, and does not change JWT settings or public authentication routes. If the email does not match an existing admin, no account is changed. After success, sign in at `/admin` with that email and the new password. For a deployed database, run the command only from an authorized secure environment configured for that database; do not paste credentials into chat, source files, or command-line arguments.
+
 ## Backend tests
 
 Run all deterministic frontend and backend checks from the project root:

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import bcrypt from 'bcryptjs'
 import { Admin } from '../src/models/Admin.js'
 import { login } from '../src/controllers/authController.js'
-import { AdminProvisioningInputError, provisionAdminAccount } from '../src/services/adminProvisioning.js'
+import { AdminProvisioningInputError, provisionAdminAccount, resetAdminPassword } from '../src/services/adminProvisioning.js'
 
 test('provisions and updates a bcrypt-backed administrator accepted by login', async () => {
   const calls = []
@@ -96,4 +96,32 @@ test('rejects invalid emails and short passwords without writing an account', as
     AdminProvisioningInputError,
   )
   assert.equal(updateCalled, false)
+})
+
+test('secure password reset updates only an existing account with a bcrypt hash', async () => {
+  const calls = []
+  let storedHash = await bcrypt.hash('Previous-Password-123', 12)
+  const adminModel = {
+    async updateOne(filter, update, options) {
+      calls.push({ filter, update, options })
+      if (filter.email !== 'owner@example.test') return { matchedCount: 0 }
+      storedHash = update.$set.passwordHash
+      return { matchedCount: 1 }
+    },
+  }
+
+  const result = await resetAdminPassword({ email: ' OWNER@example.test ', password: 'Recovered-Password-456' }, adminModel)
+  assert.deepEqual(result, { email: 'owner@example.test', updated: true })
+  assert.deepEqual(calls[0].filter, { email: 'owner@example.test' })
+  assert.deepEqual(calls[0].options, { runValidators: true })
+  assert.equal(await bcrypt.compare('Recovered-Password-456', storedHash), true)
+  assert.equal(await bcrypt.compare('Previous-Password-123', storedHash), false)
+
+  const missing = await resetAdminPassword({ email: 'missing@example.test', password: 'Recovered-Password-456' }, adminModel)
+  assert.deepEqual(missing, { email: 'missing@example.test', updated: false })
+  await assert.rejects(
+    resetAdminPassword({ email: 'owner@example.test', password: 'too-short' }, adminModel),
+    AdminProvisioningInputError,
+  )
+  assert.equal(calls.length, 2)
 })

@@ -4,11 +4,13 @@ const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5001/api'
 
 export class ApiError extends Error {
   readonly status: number
+  readonly path: string
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, path = '') {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.path = path
   }
 }
 
@@ -37,10 +39,13 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}, tok
     }
   }
   if (!response.ok) {
-    const message = typeof data === 'object' && data !== null && 'message' in data && typeof data.message === 'string'
+    const serverMessage = typeof data === 'object' && data !== null && 'message' in data && typeof data.message === 'string'
       ? data.message
-      : `Request failed (${response.status})`
-    throw new ApiError(message, response.status)
+      : ''
+    const message = response.status === 429
+      ? `Request to ${path} was rate limited. ${serverMessage || 'Please wait before trying again.'}`
+      : serverMessage || `Request failed (${response.status})`
+    throw new ApiError(message, response.status, path)
   }
   return data as T
 }
@@ -91,7 +96,7 @@ export function usePublicData<T>(path: string, fallback: T) {
     let active = true
     apiRequest<{ [key: string]: T }>(path)
       .then((response) => {
-        const key = Object.keys(response)[0]
+        const key = path.endsWith('/settings') ? 'settings' : Object.keys(response)[0]
         if (active && key && response[key] !== undefined) setData(response[key])
         if (active) setError('')
       })

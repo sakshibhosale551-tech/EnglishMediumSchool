@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { AdminPage } from '../AdminPage'
@@ -18,6 +19,34 @@ afterEach(() => {
 })
 
 describe('admin workflows', () => {
+  it('loads each dashboard resource once when React StrictMode replays effects', async () => {
+    sessionStorage.setItem('school_admin_token', 'strict-mode-test-token')
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input)).pathname
+      if (path.endsWith('/public/settings')) return response({ settings: defaultSchoolSettings })
+      if (path.endsWith('/enquiries')) return response({ enquiries: [] })
+      if (path.endsWith('/teachers')) return response({ teachers: [] })
+      if (path.endsWith('/classes')) return response({ classes: [] })
+      if (path.endsWith('/media')) return response({ images: [] })
+      if (path.endsWith('/announcements')) return response({ announcements: [] })
+      if (path.endsWith('/testimonials')) return response({ testimonials: [] })
+      if (path.endsWith('/facilities')) return response({ facilities: [] })
+      return response({ message: 'Unexpected request.' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<StrictMode><MemoryRouter><AdminPage /></MemoryRouter></StrictMode>)
+    expect(await screen.findByRole('heading', { name: 'School dashboard' })).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(8)
+  })
+
+  it('shows a clear retry-later message when a dashboard request is rate limited', async () => {
+    sessionStorage.setItem('school_admin_token', 'rate-limit-test-token')
+    vi.stubGlobal('fetch', vi.fn(async () => response({ message: 'Too many dashboard requests. Please wait a moment before retrying.' }, 429)))
+    render(<MemoryRouter><AdminPage /></MemoryRouter>)
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Request to \/teachers was rate limited\. Too many dashboard requests.*retrying/)
+  })
+
   it('logs in and logs out without retaining the session token', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const path = new URL(String(input)).pathname
