@@ -9,7 +9,7 @@ import { validate } from '../middleware/validate.js'
 import { imageUpload } from '../middleware/imageUpload.js'
 import { deleteImage, deleteTeacherPhoto, listImages, listPublicImages, replaceImage, uploadImage, uploadTeacherPhoto } from '../controllers/mediaController.js'
 import { announcementSchema, enquirySchema, enquiryStatusSchema, facilitySchema, loginSchema, schoolClassSchema, schoolImageReplacementSchema, schoolImageSchema, schoolSettingsSchema, teacherSchema, testimonialSchema } from '../validation/schemas.js'
-import { createAdminApiLimiter, createAdminUploadLimiter, createPublicEnquiryLimiter } from '../middleware/rateLimits.js'
+import { createAdminApiLimiter, createAdminUploadLimiter } from '../middleware/rateLimits.js'
 
 const router = Router()
 const validateId = (req, res, next) => {
@@ -18,7 +18,7 @@ const validateId = (req, res, next) => {
 }
 
 router.post('/auth/login', validate(loginSchema), login)
-router.post('/enquiries', createPublicEnquiryLimiter(), validate(enquirySchema), createEnquiry)
+router.post('/enquiries', validate(enquirySchema), createEnquiry)
 router.get('/public/teachers', listPublicTeachers)
 router.get('/public/classes', listPublicClasses)
 router.get('/public/facilities', listPublicFacilities)

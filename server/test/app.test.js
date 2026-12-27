@@ -16,7 +16,8 @@ test('CORS configuration allows the configured frontend and PATCH requests', () 
 })
 
 test('health endpoint returns HTTP 200 and the expected status', async (t) => {
-  const server = createApp().listen(0, '127.0.0.1')
+  let databaseConnectCalls = 0
+  const server = createApp({ databaseConnect: async () => { databaseConnectCalls += 1 } }).listen(0, '127.0.0.1')
   await new Promise((resolve, reject) => {
     server.once('listening', resolve)
     server.once('error', reject)
@@ -29,6 +30,7 @@ test('health endpoint returns HTTP 200 and the expected status', async (t) => {
 
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), { status: 'ok' })
+  assert.equal(databaseConnectCalls, 0)
 })
 
 test('public enquiry limit is isolated to submissions and returns a clear 429', async (t) => {
@@ -37,11 +39,12 @@ test('public enquiry limit is isolated to submissions and returns a clear 429', 
   const originalFindEnquiries = Enquiry.find
   const adminId = '64b000000000000000000001'
   const secret = 'rate-limit-regression-test-secret-32-chars'
+  let databaseConnectCalls = 0
   process.env.JWT_SECRET = secret
   Admin.findById = () => ({ select: async () => ({ _id: adminId, id: adminId, name: 'Test Admin', email: 'admin@example.test' }) })
   Enquiry.find = () => ({ sort() { return this }, limit() { return this }, lean: async () => [] })
 
-  const server = createApp().listen(0, '127.0.0.1')
+  const server = createApp({ databaseConnect: async () => { databaseConnectCalls += 1 } }).listen(0, '127.0.0.1')
   await new Promise((resolve, reject) => {
     server.once('listening', resolve)
     server.once('error', reject)
@@ -60,6 +63,7 @@ test('public enquiry limit is isolated to submissions and returns a clear 429', 
   const adminToken = jwt.sign({}, secret, { subject: adminId, expiresIn: '1h' })
   const firstAdminRead = await fetch(`${api}/enquiries`, { headers: { Authorization: `Bearer ${adminToken}` } })
   assert.equal(firstAdminRead.status, 200)
+  assert.equal(databaseConnectCalls, 1)
 
   for (let attempt = 0; attempt < 12; attempt += 1) {
     const response = await fetch(`${api}/enquiries`, {
@@ -80,6 +84,7 @@ test('public enquiry limit is isolated to submissions and returns a clear 429', 
 
   const adminReadAfterPublicLimit = await fetch(`${api}/enquiries`, { headers: { Authorization: `Bearer ${adminToken}` } })
   assert.equal(adminReadAfterPublicLimit.status, 200)
+  assert.equal(databaseConnectCalls, 14)
 })
 
 test('authenticated admin rate limit is per admin and allows dashboard-sized bursts', async (t) => {

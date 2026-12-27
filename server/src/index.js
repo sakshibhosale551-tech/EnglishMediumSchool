@@ -1,8 +1,11 @@
 import { environmentLoadError } from './config/environment.js'
 import mongoose from 'mongoose'
 import { pathToFileURL } from 'node:url'
+import { connectDatabase } from './services/database.js'
 
 const { app } = await import('./app.js')
+export { app }
+export default app
 
 function safeErrorMessage(error) {
   let message = error instanceof Error ? error.message : String(error)
@@ -43,14 +46,7 @@ export async function startServer() {
   }
 
   console.info('MongoDB connection started')
-  await withTimeout(
-    mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 8000,
-      connectTimeoutMS: 8000
-    }),
-    10_000,
-    'MongoDB connection did not complete within 10 seconds.'
-  )
+  await withTimeout(connectDatabase(uri), 10_000, 'MongoDB connection did not complete within 10 seconds.')
   console.info('MongoDB connected')
 
   return new Promise((resolve, reject) => {
