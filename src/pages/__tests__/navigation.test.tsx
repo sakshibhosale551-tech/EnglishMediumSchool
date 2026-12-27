@@ -34,10 +34,10 @@ describe('public school navigation', () => {
       const link = mainNav.getByRole('link', { name: label })
       expect(link.getAttribute('href')).toBe(href)
       await user.click(link)
-      expect(await screen.findByRole('heading', { name: heading })).toBeTruthy()
+      expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
     }
     await user.click(screen.getByRole('link', { name: 'Enquire now' }))
     await waitFor(() => expect(screen.getByRole('heading', { name: /start a conversation/i })).toBeTruthy())
-    expect(screen.getByRole('link', { name: 'Contact' }).getAttribute('href')).toBe('/contact')
+    expect(mainNav.getByRole('link', { name: 'Contact' }).getAttribute('href')).toBe('/contact')
   })
 })
